@@ -648,8 +648,10 @@ class SunAuth
                 'validator_hash' => hash('sha256', $newValidator),
                 'previous_hash'  => $row['validator_hash'],
                 'rotated_at'     => $this->now()
-            ])->where('selector', $selector, '=')->run();
-            $this->writeCookie($this->config['cookieName'], $selector . ':' . $newValidator, time() + (int) $this->config['rememberLifetime']);
+            ])->where('selector', $selector, '=')->where('validator_hash', $row['validator_hash'], '=')->run(); // only if no parallel request rotated it meanwhile
+            if ($this->db->rowCount() === 1) { // this request won the rotation, the others keep the winner's cookie
+                $this->writeCookie($this->config['cookieName'], $selector . ':' . $newValidator, time() + (int) $this->config['rememberLifetime']);
+            }
         }
         $this->createSession($userId, 0);
         return $userId;
