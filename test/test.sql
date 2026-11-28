@@ -3,8 +3,8 @@
 --
 -- Import this single file into a MySQL database, then open index.php.
 -- It creates a demo `users` table with one sample user, plus the four
--- SunAuth support tables. (SunAuth.sql in this folder is the same support
--- tables on their own, for reference / production use with your own user table.)
+-- SunAuth support tables. In your own project you do not need the support
+-- tables part of this file: create them with $auth->install() instead.
 --
 -- Demo login  ->  email: demo@sunauth.test   password: demo1234
 -- ---------------------------------------------------------------------------
@@ -21,6 +21,8 @@ CREATE TABLE `users` (
     `role` VARCHAR(50) DEFAULT 'user',
     `status` TINYINT(1) NOT NULL DEFAULT 1,
     `twofa_secret` VARCHAR(32) DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
@@ -65,6 +67,8 @@ CREATE TABLE IF NOT EXISTS `sun_remember_tokens` (
     `user_id` INT UNSIGNED NOT NULL,
     `selector` CHAR(16) NOT NULL,
     `validator_hash` CHAR(64) NOT NULL,
+    `previous_hash` CHAR(64) DEFAULT NULL,
+    `rotated_at` DATETIME DEFAULT NULL,
     `expires_at` DATETIME NOT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `selector` (`selector`),

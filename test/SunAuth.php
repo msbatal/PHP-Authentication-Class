@@ -9,7 +9,7 @@
  * @copyright Copyright (c) 2025, Sunhill Technology <www.sunhillint.com>
  * @license   https://opensource.org/licenses/lgpl-3.0.html The GNU Lesser General Public License, version 3.0
  * @link      https://github.com/msbatal/PHP-Authentication-Class
- * @version   1.1.0
+ * @version   1.2.0
  */
 
 class SunAuth
@@ -48,6 +48,7 @@ class SunAuth
         'collation'        => '',             // support table collation used by install() (empty = server default)
         'sessionLifetime'  => 7200,           // active session lifetime (seconds)
         'rememberLifetime' => 1209600,        // remember-me lifetime (14 days)
+        'rememberGrace'    => 120,            // seconds the previous remember-me value stays valid after a rotation (parallel requests), 0 = off
         'resetLifetime'    => 3600,           // password reset token lifetime (seconds)
         'maxAttempts'      => 5,              // failed login attempts before lockout
         'lockoutTime'      => 900,            // lockout duration (seconds)
@@ -272,6 +273,8 @@ class SunAuth
             `user_id` int unsigned NOT NULL,
             `selector` char(16) NOT NULL,
             `validator_hash` char(64) NOT NULL,
+            `previous_hash` char(64) DEFAULT NULL,
+            `rotated_at` datetime DEFAULT NULL,
             `expires_at` datetime NOT NULL,
             PRIMARY KEY (`id`),
             UNIQUE KEY `selector` (`selector`),
@@ -631,17 +634,43 @@ class SunAuth
             $this->clearRememberCookie();
             return null;
         }
-        if (strtotime($row['expires_at']) < time() || !hash_equals($row['validator_hash'], hash('sha256', $validator))) {
+        $hash = hash('sha256', $validator);
+        $current = hash_equals($row['validator_hash'], $hash);
+        $previous = !$current && $this->withinGrace($row, $hash);
+        if (strtotime($row['expires_at']) < time() || (!$current && !$previous)) {
             $this->clearRememberCookie();
             return null;
         }
         $userId = (int) $row['user_id'];
-        // rotate the validator so a stolen cookie cannot be reused after this login
-        $newValidator = bin2hex(random_bytes(32));
-        $this->db->update($this->tbl('remember_tokens'), ['validator_hash' => hash('sha256', $newValidator)])->where('selector', $selector, '=')->run();
-        $this->writeCookie($this->config['cookieName'], $selector . ':' . $newValidator, time() + (int) $this->config['rememberLifetime']);
+        if ($current && !headers_sent()) { // rotate only when the new value can reach the browser
+            $newValidator = bin2hex(random_bytes(32));
+            $this->db->update($this->tbl('remember_tokens'), [
+                'validator_hash' => hash('sha256', $newValidator),
+                'previous_hash'  => $row['validator_hash'],
+                'rotated_at'     => $this->now()
+            ])->where('selector', $selector, '=')->run();
+            $this->writeCookie($this->config['cookieName'], $selector . ':' . $newValidator, time() + (int) $this->config['rememberLifetime']);
+        }
         $this->createSession($userId, 0);
         return $userId;
+    }
+
+    /**
+     * Check whether a validator hash is the previous value of a token, rotated within the grace period
+     *
+     * @param array $row remember-me token row
+     * @param string $hash sha256 of the validator the browser sent
+     * @return boolean
+     */
+    private function withinGrace($row = [], $hash = '') {
+        $grace = (int) $this->config['rememberGrace'];
+        if ($grace <= 0 || empty($row['previous_hash']) || empty($row['rotated_at'])) {
+            return false;
+        }
+        if ((time() - strtotime($row['rotated_at'])) > $grace) {
+            return false;
+        }
+        return hash_equals($row['previous_hash'], $hash);
     }
 
     /**
