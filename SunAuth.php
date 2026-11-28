@@ -9,7 +9,7 @@
  * @copyright Copyright (c) 2025, Sunhill Technology <www.sunhillint.com>
  * @license   https://opensource.org/licenses/lgpl-3.0.html The GNU Lesser General Public License, version 3.0
  * @link      https://github.com/msbatal/PHP-Authentication-Class
- * @version   1.2.0
+ * @version   1.2.1
  */
 
 class SunAuth
